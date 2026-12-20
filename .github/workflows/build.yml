@@ -25,5 +25,7 @@ jobs:
           name: ticmeter-${{ github.sha }}
           path: |
             firmware/build/*.bin
+            firmware/build/*.elf
+            firmware/build/flasher_args.json
             firmware/build/bootloader/*.bin
             firmware/build/partition_table/*.bin
