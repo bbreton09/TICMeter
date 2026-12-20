@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
       - name: ESP-IDF build
@@ -20,7 +20,7 @@ jobs:
           path: 'firmware'
           command: "idf.py build"
       - name: Artefacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ticmeter-${{ github.sha }}
           path: |
