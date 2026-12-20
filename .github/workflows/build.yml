@@ -1,0 +1,29 @@
+name: Build (branches)
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: ESP-IDF build
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.2.1
+          target: esp32c6
+          path: 'firmware'
+          command: "idf.py build"
+      - name: Artefacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ticmeter-${{ github.sha }}
+          path: |
+            firmware/build/*.bin
+            firmware/build/bootloader/*.bin
+            firmware/build/partition_table/*.bin
