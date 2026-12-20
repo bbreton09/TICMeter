@@ -231,8 +231,14 @@ int ota_get_latest(ota_version_t *version)
             free(ota_cert);
             ota_cert = NULL;
         }
-        ota_cert = malloc(fsize + 1);
-        fread(ota_cert, fsize, 1, file);
+        ota_cert = (fsize > 0) ? malloc(fsize + 1) : NULL; // FIX
+        if (ota_cert == NULL || fread(ota_cert, fsize, 1, file) != 1)
+        {
+            fclose(file);
+            free(ota_cert);
+            ota_cert = NULL;
+            continue;
+        }
         fclose(file);
         ota_cert[fsize] = 0;
 
@@ -561,7 +567,11 @@ static void ota_spiffs_update(const char *url)
         return;
     }
     ESP_LOGI(TAG, "Storage partition erased");
-    esp_partition_write(storage_partition, 0, storage_buffer, storage_buffer_size);
+    err = esp_partition_write(storage_partition, 0, storage_buffer, storage_buffer_size); // FIX
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Storage write failed: %s", esp_err_to_name(err));
+    }
 
     ESP_LOGI(TAG, "Storage partition updated");
     spiffs_update = false;

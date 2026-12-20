@@ -220,7 +220,8 @@ static void mqtt_create_sensor(char *json, char *config_topic, linky_value_t sen
 
     cJSON_AddItemToObject(sensorConfig, "dev", jsonDevice);
     char *jsonString = cJSON_PrintUnformatted(sensorConfig);
-    strncpy(json, jsonString, 1024);
+    strncpy(json, jsonString, 1023);
+    json[1023] = '\0'; // FIX
     free(jsonString);
     cJSON_Delete(sensorConfig);
 }
@@ -573,12 +574,19 @@ void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event
     case MQTT_EVENT_DATA:
     {
         ESP_LOGI(TAG, "MQTT_EVENT_DATA: %.*s", event->topic_len, event->topic);
-        char fullname[50];
-        char strValue[512]; // prevent buffer overflow with long string (ha discovery)
-        strncpy(fullname, event->topic, event->topic_len);
-        fullname[event->topic_len] = '\0';
-        strncpy(strValue, event->data, event->data_len);
-        strValue[event->data_len] = '\0';
+        // FIX: messages fragmentés (discovery HA retenu > buffer) ignorés
+        if (event->current_data_offset != 0 || event->data_len != event->total_data_len)
+        {
+            break;
+        }
+        char fullname[160];
+        char strValue[512];
+        int tl = MIN(event->topic_len, (int)sizeof(fullname) - 1);
+        int dl = MIN(event->data_len, (int)sizeof(strValue) - 1);
+        memcpy(fullname, event->topic, tl);
+        fullname[tl] = '\0';
+        memcpy(strValue, event->data, dl);
+        strValue[dl] = '\0';
 
         if (strlen(fullname) == 0)
         {
@@ -594,7 +602,12 @@ void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event
                 break;
             }
         }
-        char *name = fullname + strlen(config_values.mqtt.topic) + 1; // +1 for '/'
+        size_t base_len = strlen(config_values.mqtt.topic) + 1; // FIX: borne
+        if (strlen(fullname) <= base_len)
+        {
+            break;
+        }
+        char *name = fullname + base_len;
         for (int i = 0; i < linky_label_list_size; i++)
         {
             if (strcmp(linky_label_list[i].label, name) == 0)

@@ -72,15 +72,17 @@ esp_err_t send_web_page(httpd_req_t *req)
     ESP_LOGI(TAG, "send_web_page: %s", req->uri);
 
     struct stat st;
-    char url[100] = {0};
-    if (strcmp(req->uri, "/") == 0)
+    char url[128] = {0}; // FIX: chemin borné, pas de '..'
+    if (strstr(req->uri, "..") != NULL)
     {
-        strcat(url, INDEX_HTML_PATH);
+        return httpd_resp_send_404(req);
     }
-    else
+    int n = (strcmp(req->uri, "/") == 0)
+                ? snprintf(url, sizeof(url), "%s", INDEX_HTML_PATH)
+                : snprintf(url, sizeof(url), "/spiffs%s", req->uri);
+    if (n < 0 || n >= (int)sizeof(url))
     {
-        strcat(url, "/spiffs");
-        strcat(url, req->uri);
+        return httpd_resp_send_404(req);
     }
     if (stat(url, &st))
     {
@@ -215,6 +217,12 @@ esp_err_t get_req_200_handler(httpd_req_t *req)
 esp_err_t save_config_handler(httpd_req_t *req)
 {
     ESP_LOGI(TAG, "URL: %s, len: %d", req->uri, req->content_len);
+    if (req->content_len == 0 || req->content_len > 4096) // FIX
+    {
+        httpd_resp_set_status(req, "413 Payload Too Large");
+        httpd_resp_send(req, "Payload Too Large", HTTPD_RESP_USE_STRLEN);
+        return ESP_FAIL;
+    }
     char *buf = (char *)malloc(req->content_len + 1);
     if (buf == NULL)
     {
@@ -228,8 +236,7 @@ esp_err_t save_config_handler(httpd_req_t *req)
     while (remaining > 0)
     {
         /* Read the data for the request */
-        if ((ret = httpd_req_recv(req, buf,
-                                  MIN(remaining, req->content_len + 1))) <= 0)
+        if ((ret = httpd_req_recv(req, buf + (req->content_len - remaining), remaining) /* FIX */) <= 0)
         {
             if (ret == HTTPD_SOCK_ERR_TIMEOUT)
             {
@@ -243,7 +250,7 @@ esp_err_t save_config_handler(httpd_req_t *req)
     // Null terminate the buffer
     buf[req->content_len] = 0;
 
-    ESP_LOGI(TAG, "Received data: %s", buf);
+    ESP_LOGI(TAG, "Received config: %d bytes", req->content_len); // FIX
 
     cJSON *jsonObject = cJSON_Parse(buf);
     if (jsonObject == NULL)
@@ -256,62 +263,62 @@ esp_err_t save_config_handler(httpd_req_t *req)
 
     uint8_t tuya_edited = 0;
     cJSON *item = cJSON_GetObjectItem(jsonObject, "wifi-ssid");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.ssid, item->valuestring, sizeof(config_values.ssid) - 1);
         config_values.ssid[sizeof(config_values.ssid) - 1] = '\0';
         ESP_LOGI(TAG, "SSID: %s", config_values.ssid);
     }
     item = cJSON_GetObjectItem(jsonObject, "wifi-password");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.password, item->valuestring, sizeof(config_values.password) - 1);
         config_values.password[sizeof(config_values.password) - 1] = '\0';
-        ESP_LOGI(TAG, "Password: %s", config_values.password);
+        ESP_LOGI(TAG, "Password: ****"); // FIX
     }
     item = cJSON_GetObjectItem(jsonObject, "linky-mode");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         config_values.linky_mode = atoi(item->valuestring);
     }
     item = cJSON_GetObjectItem(jsonObject, "server-mode");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         config_values.mode = atoi(item->valuestring);
         ESP_LOGI(TAG, "Server mode: %d", config_values.mode);
     }
     item = cJSON_GetObjectItem(jsonObject, "web-url");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.web.host, item->valuestring, sizeof(config_values.web.host) - 1);
         config_values.web.host[sizeof(config_values.web.host) - 1] = '\0';
     }
     item = cJSON_GetObjectItem(jsonObject, "web-token");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.web.token, item->valuestring, sizeof(config_values.web.token) - 1);
         config_values.web.token[sizeof(config_values.web.token) - 1] = '\0';
     }
     item = cJSON_GetObjectItem(jsonObject, "web-post");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.web.postUrl, item->valuestring, sizeof(config_values.web.postUrl) - 1);
         config_values.web.postUrl[sizeof(config_values.web.postUrl) - 1] = '\0';
     }
     item = cJSON_GetObjectItem(jsonObject, "web-config");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.web.configUrl, item->valuestring, sizeof(config_values.web.configUrl) - 1);
         config_values.web.configUrl[sizeof(config_values.web.configUrl) - 1] = '\0';
     }
     item = cJSON_GetObjectItem(jsonObject, "mqtt-host");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.mqtt.host, item->valuestring, sizeof(config_values.mqtt.host) - 1);
         config_values.mqtt.host[sizeof(config_values.mqtt.host) - 1] = '\0';
     }
     item = cJSON_GetObjectItem(jsonObject, "mqtt-port");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         uint32_t port = atoi(item->valuestring);
         if (port > 0 && port < 65535)
@@ -324,32 +331,32 @@ esp_err_t save_config_handler(httpd_req_t *req)
         }
     }
     item = cJSON_GetObjectItem(jsonObject, "mqtt-user");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.mqtt.username, item->valuestring, sizeof(config_values.mqtt.username) - 1);
         config_values.mqtt.username[sizeof(config_values.mqtt.username) - 1] = '\0';
     }
     item = cJSON_GetObjectItem(jsonObject, "mqtt-password");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.mqtt.password, item->valuestring, sizeof(config_values.mqtt.password) - 1);
         config_values.mqtt.password[sizeof(config_values.mqtt.password) - 1] = '\0';
     }
     item = cJSON_GetObjectItem(jsonObject, "mqtt-topic");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.mqtt.topic, item->valuestring, sizeof(config_values.mqtt.topic) - 1);
         config_values.mqtt.topic[sizeof(config_values.mqtt.topic) - 1] = '\0';
     }
     item = cJSON_GetObjectItem(jsonObject, "tuya-device-uuid");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.tuya.device_uuid, item->valuestring, sizeof(config_values.tuya.device_uuid) - 1);
         config_values.tuya.device_uuid[sizeof(config_values.tuya.device_uuid) - 1] = '\0';
         tuya_edited = 1;
     }
     item = cJSON_GetObjectItem(jsonObject, "tuya-device-auth");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         strncpy(config_values.tuya.device_auth, item->valuestring, sizeof(config_values.tuya.device_auth) - 1);
         config_values.tuya.device_auth[sizeof(config_values.tuya.device_auth) - 1] = '\0';
@@ -357,7 +364,7 @@ esp_err_t save_config_handler(httpd_req_t *req)
     }
 
     item = cJSON_GetObjectItem(jsonObject, "refresh-rate");
-    if (item != NULL)
+    if (cJSON_IsString(item)) /* FIX */
     {
         config_values.refresh_rate = atoi(item->valuestring);
         if (config_values.refresh_rate < 30)

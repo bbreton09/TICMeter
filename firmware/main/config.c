@@ -203,8 +203,11 @@ int8_t config_begin()
                 return 1;
             }
         }
-        ESP_LOGE(TAG, "Failed to read NVS security cfg!");
-        return 1;
+        else // FIX: clé générée -> on continue
+        {
+            ESP_LOGE(TAG, "Failed to read NVS security cfg!");
+            return 1;
+        }
     }
 
     uint8_t want_init_ro = 0;
@@ -361,10 +364,12 @@ int8_t config_read()
             bytesRead = sizeof(uint64_t);
             break;
         case STRING:
-            err = nvs_get_str(*config_items[i].handle, config_items[i].name, (char *)config_items[i].value, &config_items[i].size);
+            { size_t len = config_items[i].size; // FIX: ne pas écraser size
+            err = nvs_get_str(*config_items[i].handle, config_items[i].name, (char *)config_items[i].value, &len); }
             break;
         case BLOB:
-            err = nvs_get_blob(*config_items[i].handle, config_items[i].name, config_items[i].value, &config_items[i].size);
+            { size_t len = config_items[i].size; // FIX blob
+            err = nvs_get_blob(*config_items[i].handle, config_items[i].name, config_items[i].value, &len); }
             break;
         default:
             break;

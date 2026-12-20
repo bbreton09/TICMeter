@@ -545,10 +545,8 @@ static int set_tuya_command(int argc, char **argv)
   {
     return ESP_ERR_INVALID_ARG;
   }
-  memcpy(config_values.tuya.device_uuid, argv[1],
-         sizeof(config_values.tuya.device_uuid));
-  memcpy(config_values.tuya.device_auth, argv[2],
-         sizeof(config_values.tuya.device_auth));
+  snprintf(config_values.tuya.device_uuid, sizeof(config_values.tuya.device_uuid), "%s", argv[1]); // FIX
+  snprintf(config_values.tuya.device_auth, sizeof(config_values.tuya.device_auth), "%s", argv[2]);
   config_write();
   printf("Tuya config saved\n");
   get_tuya_command(1, NULL);
@@ -577,7 +575,7 @@ static int get_tuya_command(int argc, char **argv)
   printf("%cTuya config:\n", 0x02);
   printf("Product ID: %s\n", TUYA_PRODUCT_ID);
   printf("Device UUID: %s\n", config_values.tuya.device_uuid);
-  printf("Device Auth: %s\n", config_values.tuya.device_auth);
+  shell_print_obfuscated("Device Auth", config_values.tuya.device_auth); // FIX
   printf("Tuya Bind Status: %d%c\n", config_values.pairing_state, 0x03);
   return 0;
 }

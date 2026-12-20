@@ -380,8 +380,8 @@ esp_err_t main_send_data(linky_data_t *data)
     {
       ESP_LOGE(MAIN_TAG, "Some data will not be sent, but we continue");
     }
-    ret = wifi_connect();
-    if (ret != ESP_OK)
+    err = wifi_connect(); // FIX: esp_err_t, plus de troncature uint8_t
+    if (err != ESP_OK)
     {
       ESP_LOGE(MAIN_TAG, "Wifi connection failed");
       goto send_error;
@@ -481,6 +481,9 @@ esp_err_t main_send_data(linky_data_t *data)
 
 static void main_ota_check()
 {
+#ifdef TICMETER_DISABLE_OTA // FIX: fork sans OTA amont
+    return;
+#endif
   static uint64_t next_update_check = 0;
   if (next_update_check == 0)
   {

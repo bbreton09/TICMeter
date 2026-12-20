@@ -46,6 +46,8 @@
 #define SEPARATOR_COUNT 3
 
 #define TAG "LINKY"
+// FIX: copie bornée d'un champ TIC (saute le groupe si trop long)
+#define LINKY_COPY_FIELD(dst, src, len) do { if ((len) < 0 || (size_t)(len) >= sizeof(dst)) goto next_group; memcpy((dst), (src), (len)); } while (0)
 
 // clang-format on
 /*==============================================================================
@@ -801,17 +803,17 @@ static char linky_decode()
         char time[20] = {0};    // store the time as a string (H081225223518)
         char checksum[5] = {0}; // store the checksum as a string
 
-        memcpy(label, group->start + 1, separators[0] - group->start - 1); // copy the label from the group
+        LINKY_COPY_FIELD(label, group->start + 1, separators[0] - group->start - 1); // copy the label from the group
         if (linky_mode == MODE_STD && separator_count == 3)                // if the mode is standard and the number of separators is 3
         {
-            memcpy(time, separators[0] + 1, separators[1] - separators[0] - 1);  // copy the time from the group
-            memcpy(value, separators[1] + 1, separators[2] - separators[1] - 1); // copy the data from the group
-            memcpy(checksum, separators[2] + 1, group->end - separators[2] - 1); // copy the checksum from the group
+            LINKY_COPY_FIELD(time, separators[0] + 1, separators[1] - separators[0] - 1);  // copy the time from the group
+            LINKY_COPY_FIELD(value, separators[1] + 1, separators[2] - separators[1] - 1); // copy the data from the group
+            LINKY_COPY_FIELD(checksum, separators[2] + 1, group->end - separators[2] - 1); // copy the checksum from the group
         }
         else
         {
-            memcpy(value, separators[0] + 1, separators[1] - separators[0] - 1); // copy the data from the group
-            memcpy(checksum, separators[1] + 1, group->end - separators[1] - 1); // copy the checksum from the group
+            LINKY_COPY_FIELD(value, separators[0] + 1, separators[1] - separators[0] - 1); // copy the data from the group
+            LINKY_COPY_FIELD(checksum, separators[1] + 1, group->end - separators[1] - 1); // copy the checksum from the group
         }
         // ESP_LOGI(TAG, "label: %s value: %s checksum: %s", label, value, checksum);
 
@@ -874,6 +876,17 @@ static char linky_decode()
                 }
             }
         }
+    next_group:;
+    }
+
+    if (current_group_index == 0) // FIX: évite raw_groups[-1]
+
+    {
+
+        linky_frame_size = 0;
+
+        return linky_handle_auto_check();
+
     }
 
     raw_group_t last_group = raw_groups[current_group_index - 1];
@@ -884,7 +897,7 @@ static char linky_decode()
         if (remaining_size > 0)
         {
             ESP_LOGD(TAG, "Recopy remaining data: %ld bytes", remaining_size);
-            memcpy(linky_frame, last_group.end, remaining_size);
+            memmove(linky_frame, last_group.end, remaining_size); // FIX
             linky_frame_size = remaining_size;
         }
         else
@@ -1069,7 +1082,7 @@ esp_err_t linky_compute()
             linky_data.hist.TOTAL = linky_data.hist.BASE;
             break;
         case C_HC:
-            linky_data.hist.TOTAL = linky_data.hist.HCHC + linky_data.hist.HCHP;
+            linky_data.hist.TOTAL = (linky_data.hist.HCHC == UINT64_MAX || linky_data.hist.HCHP == UINT64_MAX) ? UINT64_MAX : linky_data.hist.HCHC + linky_data.hist.HCHP; // FIX
             break;
         case C_EJP:
             linky_data.hist.TOTAL = linky_data.hist.EJPHN + linky_data.hist.EJPHPM;
@@ -1079,7 +1092,7 @@ esp_err_t linky_compute()
             break;
         default:
             ESP_LOGE(TAG, "Error: Unknown contract: %d", linky_contract);
-            linky_data.hist.TOTAL = UINT32_MAX;
+            linky_data.hist.TOTAL = UINT64_MAX; // FIX
             break;
         }
 
@@ -1208,6 +1221,8 @@ char linky_update(uint32_t timeout)
     if (linky_mode > MODE_STD)
     {
         ESP_LOGE(TAG, "Error: Unknown mode: %d", linky_mode);
+        linky_reading = 0;
+        esp_pm_lock_release(linky_pm_lock); // FIX
         return 0;
     }
     ESP_LOGI(TAG, "Mode: %s", linky_str_mode[linky_mode]);
